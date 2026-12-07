@@ -101,6 +101,16 @@ The skill and `AGENTS.md` must not repeat each other. They split by what each ca
 
 The lifecycle and the definition of done belong in `AGENTS.md` rather than only in the skill for three reasons. The definition of done is project policy, not language knowledge: a team may require a coverage threshold or a clean scan, and it must be able to say so where the agent reads it. Project facts such as a workspace's packages or a library's release flow are unknown to a generic skill. And `AGENTS.md` is read in every session, in every harness, whether or not the skill is installed or triggered. The skill, in turn, defers to the project: before reporting done, it runs the definition of done from `AGENTS.md`, falling back to the standard checks when there is none.
 
+**Why not only the skill?** One objection is that the lifecycle is Ballerina-specific, so it should come from the skill, and that putting it in `AGENTS.md` lets anyone change it. The proposal keeps it in `AGENTS.md` for these reasons:
+
+- **It is what `AGENTS.md` is for.** The agents.md format describes the file as "a README for agents" and lists build and test commands and testing instructions among its core sections. Anthropic's guidance for `CLAUDE.md` is the same: build commands, conventions, layout and "always do X" rules, with multi-step procedures moved to skills.
+- **Frameworks already do this.** Next.js writes framework-specific rules into a managed block of `AGENTS.md`. Laravel Boost writes framework guidelines ("always present") into a managed block, and keeps task-specific knowledge in skills ("on demand") and application rules separately. Angular's `ai-config` generates framework best practices. The split here follows the same pattern.
+- **The commands are project facts.** Which commands apply (a library packs, an application runs), where to run them (package or workspace root), and what must pass before handover depend on the project. A generic skill cannot know them.
+- **The skill is not always present.** `AGENTS.md` is read in every session by every harness that supports it; the skill is read only where it is installed and its description matches the task.
+- **Changes are controlled.** The default lifecycle lives in the managed block, which `bal` owns and `bal init` restores, so it cannot drift silently. A team that wants a stricter policy, such as a coverage threshold, writes it outside the block, and the file is reviewed like any other build configuration.
+
+The skill still carries the generic lifecycle as a fallback, so projects without `AGENTS.md` (older projects, or `--no-agents`) are covered, and it defers to `AGENTS.md` when the file exists.
+
 `AGENTS.md` stays minimal. Research on repository context files found that they add cost and can make tasks harder when they carry unnecessary requirements, and recommends describing only minimal requirements ([Gloaguen et al., 2026](https://arxiv.org/abs/2602.11988)). The generated file therefore lists commands and checks without explaining them; the explanations live in the skill.
 
 ### Command surface
@@ -350,6 +360,7 @@ Adding a harness means adding its adapter resources and one entry in the support
 ## Future Work
 
 - A user-level setting to turn off agent files for all new projects, for example in `Settings.toml`.
+- `bal init --check`, which exits with an error when the managed block of `AGENTS.md` differs from what `bal` would generate, so CI can detect edits inside the block or a block that is out of date.
 - Adapters for more harnesses as they document project-level mechanisms.
 - A CI workflow template that runs the same definition of done.
 - Devcontainer setup that preinstalls `discover` and `scan`.
