@@ -126,7 +126,7 @@ bal init [--agents=<harness>[,<harness>]]
 
 `--agents` always takes a value, so a harness name can never be mistaken for the project path: `bal new --agents copilot app` and `bal new app --agents=copilot` both create `app` with the Copilot adapter. `--agents` and `--no-agents` together are an error, and an unknown harness fails with the list of supported ones. Both happen before anything is created.
 
-When files are created and no harness is named, `bal new` and `bal init` report them and print where to get the skill. With `--no-agents`, or when nothing is added, neither line is printed:
+`bal new` and `bal init` report the files they create. When no harness is named, they also print where to get the skill if they created `AGENTS.md`, or if the existing `AGENTS.md` has no managed block and so may not carry the skill instruction. With `--no-agents`, or when a managed `AGENTS.md` is already up to date, neither line is printed:
 
 ```
 Added files for AI coding agents: AGENTS.md, CLAUDE.md.
@@ -172,7 +172,7 @@ Where a harness supports project-level approval (Claude Code), the adapter pre-a
 }
 ```
 
-The rule is: commands that build, test, format or analyse the project, or look up APIs. `bal test` runs the project's own tests, which is code the agent already writes and edits, and `bal format` rewrites only the project's source formatting. `bal build` and `bal test` also resolve dependencies: when the agent adds an `import` of a package that is not in the local cache, they download it from Ballerina Central, and compiler plugins in that package run during the build. A pre-approved build can therefore fetch and run code from Central without asking; `--offline` does not change this, because the pre-approved rule matches any `bal build` the agent runs, and compiler plugins of cached packages run in offline builds too. A team that wants every dependency download and plugin execution to be confirmed must remove `bal build` and `bal test` from the list. Commands that run the program, publish, or download or install on their own are never pre-approved: `bal run`, `bal pack`, `bal push`, `bal pull` and `bal tool`. Harness limits are recorded rather than worked around: GitHub Copilot reads terminal auto-approval only from user settings, so the Copilot adapter pre-approves nothing.
+The rule is: commands that build, test, format or analyse the project, or look up APIs. `bal test` runs the project's own tests, which is code the agent already writes and edits, and `bal format` rewrites only the project's source formatting. `bal build` and `bal test` also resolve dependencies: when the agent adds an `import` of a package that is not in the local cache, they download it from Ballerina Central, and compiler plugins in that package run during the build. A pre-approved build can therefore fetch and run code from Central without asking; `--offline` does not change this, because the pre-approved rule matches any `bal build` the agent runs, and compiler plugins of cached packages run in offline builds too. `bal scan` runs compiler plugins too, including analyzer plugins configured in `Scan.toml`. A team that wants every dependency download and plugin execution to be confirmed must remove `bal build`, `bal test` and `bal scan` from the list. Commands that run the program, publish, or download or install on their own are never pre-approved: `bal run`, `bal pack`, `bal push`, `bal pull` and `bal tool`. Harness limits are recorded rather than worked around: GitHub Copilot reads terminal auto-approval only from user settings, so the Copilot adapter pre-approves nothing.
 
 ### Where files are written
 
@@ -282,7 +282,7 @@ Adding a harness means adding its adapter resources and one entry in the support
 - `bal new` creates `AGENTS.md` and `CLAUDE.md` by default, with the package kind in the layout, the definition of done outside the managed block, and prints the skill command.
 - `--no-agents` creates no agent files; `--agents` with `--no-agents`, and an unknown harness, fail before anything is created.
 - `--agents=claude-code,copilot` adds both adapters; `--agents copilot <path>` does not take the harness for the path.
-- An existing `AGENTS.md` without markers is kept; an existing `CLAUDE.md` without `@AGENTS.md` is kept and reported.
+- An existing `AGENTS.md` without markers is kept, and the skill command is still printed; an existing `CLAUDE.md` without `@AGENTS.md` is kept and reported.
 - In a workspace, the files are written at the root, each package is listed with its kind, and adding a package refreshes the managed block while team notes are kept.
 - `bal init` in a package adds the files, adds an adapter on a second run, and reports up to date on a third; from a subdirectory it writes at the package root; from a workspace package it writes at the workspace root; `--no-agents` or a package name inside a project is an error; outside a project it creates a package with the deprecation warning and the agent files.
 
@@ -305,7 +305,7 @@ The key comparison is arm 4 against arm 3, because most users who have the skill
 - Generating files by default changes the output of a core command. Mitigation: the files are small, existing files are never overwritten, and `--no-agents` turns it off.
 - Harness configuration formats (plugin marketplaces, settings keys) change quickly. Mitigation: adapters are opt-in, minimal, and added only for documented mechanisms.
 - The managed block changes with the distribution, so projects created with older versions drift. Mitigation: the block holds only project facts and pointers, all Ballerina knowledge is in the skill, and `bal init` refreshes the block.
-- Pre-approved commands widen what an agent can run unprompted, and a pre-approved `bal build` or `bal test` downloads new dependencies from Ballerina Central and runs their compiler plugins. Mitigation: only commands that build, test, format or analyse the project or look up APIs, only in adapters the user asks for, never commands that run, publish, or download or install on their own; a team that wants dependency downloads confirmed removes `bal build` and `bal test` from the list.
+- Pre-approved commands widen what an agent can run unprompted, and a pre-approved `bal build` or `bal test` downloads new dependencies from Ballerina Central and runs their compiler plugins. Mitigation: only commands that build, test, format or analyse the project or look up APIs, only in adapters the user asks for, never commands that run, publish, or download or install on their own; a team that wants dependency downloads and plugin execution confirmed removes `bal build`, `bal test` and `bal scan` from the list.
 - Accepting a recommended plugin installs it for the user, not only for the project.
 - The package-kind rule is a heuristic. A library with a `main` function for examples is classified as an application. Mitigation: the team can correct it in the project notes.
 - `AGENTS.md` and the skill could contradict each other. Mitigation: the split above; `AGENTS.md` holds project facts, the skill pointer and team policy only, and the seeded definition of done uses the skill's default checks.
