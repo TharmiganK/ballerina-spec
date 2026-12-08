@@ -3,13 +3,13 @@
 - Authors - Tharmigan
 - Reviewed by - TBD
 - Created date - 2026-12-01
-- Updated date - 2026-12-03
+- Updated date - 2026-12-08
 - Issue - [#1525](https://github.com/ballerina-platform/ballerina-spec/issues/1525)
 - State - Submitted
 
 ## Summary
 
-Ballerina is a programming language for integrations and agents. More and more of that code is now written with AI coding agents, so Ballerina has to be a language that agents write well. This proposal makes every Ballerina project agent-ready: `bal new` generates a short, project-specific `AGENTS.md` (layout, lifecycle, definition of done, guardrails) by default, and `bal init` adds or refreshes the same files in an existing project. The files connect the project to the two pieces that teach agents Ballerina, the official `ballerina` skill and the `bal discover` tool. Agent harnesses are supported through small per-harness adapters on top of open standards (`AGENTS.md`, Agent Skills), so the same project works in Claude Code, GitHub Copilot, Cursor, Codex and others. `--no-agents` turns the generation off. Skills and tools are referenced, never copied into the project.
+Ballerina is a programming language for integrations and agents. More and more of that code is now written with AI coding agents, so Ballerina has to be a language that agents write well. This proposal makes every Ballerina project agent-ready: `bal new` generates a short, project-specific `AGENTS.md` (layout, a pointer to the skill and `bal discover`, and a team-owned definition of done) by default, and `bal init` adds or refreshes the same files in an existing project. The files connect the project to the two pieces that teach agents Ballerina, the official `ballerina` skill and the `bal discover` tool. Agent harnesses are supported through small per-harness adapters on top of open standards (`AGENTS.md`, Agent Skills), so the same project works in Claude Code, GitHub Copilot, Cursor, Codex and others. `--no-agents` turns the generation off. Skills and tools are referenced, never copied into the project.
 
 ## Motivation
 
@@ -64,10 +64,10 @@ Patterns this proposal adopts: generation on by default with an opt-out (Next.js
 ## Goals
 
 - Make Ballerina projects agent-ready from the moment they are created, and let existing projects catch up with one command, as part of making Ballerina the language for integrations and agents.
-- Give every agent project facts: layout, packages and their kind, where to run commands, and an explicit, checkable definition of done using standard `bal` commands.
+- Give every agent the project facts it cannot rediscover cheaply (layout, packages and their kind, where to run commands) and a definition of done that the team owns.
 - Point every agent to the `ballerina` skill and to `bal discover`, and install the skill automatically where the harness allows it.
 - Work across agent harnesses through open standards, with small adapters only where a harness needs them.
-- Keep generated instructions minimal (about 35 lines) and never overwrite team-written content or existing files.
+- Keep generated instructions minimal (about 25 lines), keep Ballerina knowledge in the skill only, and never overwrite team-written content or existing files.
 - A freshly created project passes its own definition of done.
 
 ## Non-Goals
@@ -83,35 +83,31 @@ Patterns this proposal adopts: generation on by default with an opt-out (Next.js
 
 | Layer | What it gives the agent | Delivered by | Harness dependence |
 |-------|-------------------------|--------------|--------------------|
-| Project instructions | Layout, lifecycle, definition of done, guardrails | Generated `AGENTS.md` | None for harnesses that read `AGENTS.md`; a one-line shim otherwise |
-| Knowledge | Ballerina idioms, traps, domain and test rules | The `ballerina` skill (Agent Skills format) | Installed through the harness's plugin mechanism, or the Agent Skills CLI |
+| Project instructions | Layout, skill and tool pointers, definition of done | Generated `AGENTS.md` | None for harnesses that read `AGENTS.md`; a one-line shim otherwise |
+| Knowledge | Ballerina idioms, traps, lifecycle, domain, test and publishing rules, guardrails for project files | The `ballerina` skill (Agent Skills format) | Installed through the harness's plugin mechanism, or the Agent Skills CLI |
 | Live facts and checks | Exact library APIs; build, test, format, scan, pack | `bal discover`, `bal` commands | None: plain CLI |
 
 `AGENTS.md` names the other two layers, so an agent that reads only `AGENTS.md` still knows to load the skill and use `bal discover`.
 
 ### `AGENTS.md` and the skill
 
-The skill and `AGENTS.md` must not repeat each other. They split by what each can know:
+`AGENTS.md` holds only what is specific to the project or the team, and points to the skill for everything else. The test for each line is the one Claude Code's guidance gives for context files: keep only what the agent cannot find by reading the repository, or would otherwise rediscover in every session.
 
 | | The `ballerina` skill | `AGENTS.md` |
 |---|---|---|
-| Owns | How to work in Ballerina: language rules, idioms, commands and their options, troubleshooting | What applies to this project: layout, package kinds, where to run commands, the definition of done, guardrails |
-| Loaded | When the task triggers it, if the skill is installed | In every session, by every harness that reads `AGENTS.md` |
-| Changed by | The skill maintainers, for every project | The team, for this project (outside the managed block) |
+| Owns | How to work in Ballerina: language rules, idioms, the build–test–format–scan lifecycle, library publishing, guardrails for `Dependencies.toml`, `target/` and `Config.toml`, troubleshooting | Layout, package kinds, where to run commands, when to load the skill, and the team's definition of done |
+| Loaded | When the agent decides to load it, if the skill is installed | In every session, by every harness that reads `AGENTS.md` |
+| Changed by | The skill maintainers; a fix reaches every project at once | `bal` for the managed block; the team for everything else |
 
-The lifecycle and the definition of done belong in `AGENTS.md` rather than only in the skill for three reasons. The definition of done is project policy, not language knowledge: a team may require a coverage threshold or a clean scan, and it must be able to say so where the agent reads it. Project facts such as a workspace's packages or a library's release flow are unknown to a generic skill. And `AGENTS.md` is read in every session, in every harness, whether or not the skill is installed or triggered. The skill, in turn, defers to the project: before reporting done, it runs the definition of done from `AGENTS.md`, falling back to the standard checks when there is none.
+The lifecycle and the guardrails stay out of `AGENTS.md`. In most ecosystems build and test commands differ from repository to repository (npm scripts, make targets), which is why context files usually list them. In Ballerina they are the same `bal` commands in every project, so they are language knowledge. A copy in a generated block would also go stale: the block changes only when someone runs `bal init`, while a correction in the skill reaches every project at once. The skill has to carry the lifecycle anyway, for projects created before this feature and for `--no-agents`.
 
-**Why not only the skill?** One objection is that the lifecycle is Ballerina-specific, so it should come from the skill, and that putting it in `AGENTS.md` lets anyone change it. The proposal keeps it in `AGENTS.md` for these reasons:
+Three things stay in `AGENTS.md`:
 
-- **It is what `AGENTS.md` is for.** The agents.md format describes the file as "a README for agents" and lists build and test commands and testing instructions among its core sections. Anthropic's guidance for `CLAUDE.md` is the same: build commands, conventions, layout and "always do X" rules, with multi-step procedures moved to skills.
-- **Frameworks already do this.** Next.js writes framework-specific rules into a managed block of `AGENTS.md`. Laravel Boost writes framework guidelines ("always present") into a managed block, and keeps task-specific knowledge in skills ("on demand") and application rules separately. Angular's `ai-config` generates framework best practices. The split here follows the same pattern.
-- **The commands are project facts.** Which commands apply (a library packs, an application runs), where to run them (package or workspace root), and what must pass before handover depend on the project. A generic skill cannot know them.
-- **The skill is not always present.** `AGENTS.md` is read in every session by every harness that supports it; the skill is read only where it is installed and its description matches the task.
-- **Changes are controlled.** The default lifecycle lives in the managed block, which `bal` owns and `bal init` restores, so it cannot drift silently. A team that wants a stricter policy, such as a coverage threshold, writes it outside the block, and the file is reviewed like any other build configuration.
+- **Project facts** that a generic skill cannot know: the package or workspace layout, each package's kind, and where to run commands. They are inside the managed block, so `bal` keeps them current, for example when a package is added to a workspace.
+- **When to load the skill.** A skill loads only when the agent decides to load it. In Vercel's evaluation of a Next.js docs skill, the agent did not invoke the skill in 56% of runs, and the skill scored no better than having no docs; an explicit instruction on when to use it raised the pass rate from 53% to 79% ([Vercel](https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals)). So the first instruction in the file is "Before writing or changing `.bal` code, load the `ballerina` agent skill", with the install command for agents that do not have it.
+- **The definition of done.** It is team policy, not language knowledge: a team may require a coverage threshold or drop a check it does not use. It is written outside the managed block, seeded once with the skill's default checks, and owned by the team from then on. `bal` never rewrites it. The skill, before reporting done, runs the project's definition of done and falls back to the same default checks when there is no `AGENTS.md`.
 
-The skill still carries the generic lifecycle as a fallback, so projects without `AGENTS.md` (older projects, or `--no-agents`) are covered, and it defers to `AGENTS.md` when the file exists.
-
-`AGENTS.md` stays minimal. Research on repository context files found that they add cost and can make tasks harder when they carry unnecessary requirements, and recommends describing only minimal requirements ([Gloaguen et al., 2026](https://arxiv.org/abs/2602.11988)). The generated file therefore lists commands and checks without explaining them; the explanations live in the skill.
+Research on repository context files supports keeping the file this small: they add cost and can make tasks harder when they carry unnecessary requirements, and the recommendation is to describe only minimal requirements ([Gloaguen et al., 2026](https://arxiv.org/abs/2602.11988)).
 
 ### Command surface
 
@@ -144,16 +140,11 @@ To add the Ballerina skill to your agent, run 'npx skills add ballerina-platform
 - **Inside a package or workspace** (the current directory or any parent has a `Ballerina.toml`): add the agent files that are missing and refresh the managed block of `AGENTS.md`. In a workspace, or a package that belongs to one, the files go to the workspace root. If nothing changes, it prints `Files for AI coding agents are up to date.` Running it again after a distribution upgrade or a layout change brings `AGENTS.md` up to date. A package name argument and `--no-agents` are errors here.
 - **Outside a project:** keep the deprecated behaviour of creating a package in the current directory, with its deprecation warning, and add the agent files unless `--no-agents` is given.
 
-### Package kinds and template-aware content
+### Package kinds
 
-The lifecycle depends on what a package is. Each package is classified from its default module's sources: a package with a `main` function or a service declaration is an **application**; otherwise it is a **library**. The same rule covers built-in templates (`main`, `service` and `default` are applications, `lib` is a library), Central templates (`-t org/package`), and existing projects under `bal init`, so the generated content never depends on how the project was created.
+Each package is classified from its default module's sources: a package with a `main` function or a service declaration is an **application**; otherwise it is a **library**. The same rule covers built-in templates (`main`, `service` and `default` are applications, `lib` is a library), Central templates (`-t org/package`), and existing projects under `bal init`, so the generated content never depends on how the project was created.
 
-| Kind | Added to the lifecycle | Added to the definition of done | Added to the guardrails |
-|------|------------------------|----------------------------------|-------------------------|
-| Application | `bal run` to try the program manually; `bal build --cloud=docker` or `--cloud=k8s` to package it for deployment | | |
-| Library | `bal pack`; `bal push --repository=local` to test the package from another project | `bal pack` succeeds, and public functions and types have documentation comments | Do not `bal push` to Ballerina Central or a custom repository unless asked; a release needs a new `version` |
-
-A workspace lists the kind of each package and includes the sections for every kind it contains.
+The kind appears in the Layout section (`Application package myorg/orders`, or `(library)` next to a workspace package). It tells the agent which part of the skill applies: running and deploying an application, or packing and publishing a library (the skill's publishing rules: `bal pack`, `bal push --repository=local` for local testing, and no push to Ballerina Central or a custom repository unless asked).
 
 ### Harness support
 
@@ -162,7 +153,7 @@ Most harnesses already read `AGENTS.md` (the agents.md project lists Codex, Curs
 | Harness | Reads `AGENTS.md` | Skill installation from the project | Adapter files |
 |---------|-------------------|--------------------------------------|---------------|
 | Claude Code (`claude-code`) | Through `CLAUDE.md` (`@AGENTS.md`), generated by default | Plugin marketplace in project settings | `.claude/settings.json`: `extraKnownMarketplaces`, `enabledPlugins`, and the pre-approved commands below |
-| GitHub Copilot in VS Code and Copilot CLI (`copilot`) | Natively | Plugin recommendation from project settings (offered on the first chat message) | `.github/copilot/settings.json`: `extraKnownMarketplaces`, `enabledPlugins` |
+| GitHub Copilot in VS Code and Copilot CLI (`copilot`) | Natively | Plugin recommendation from project settings (offered on the first chat message). VS Code currently ignores workspace plugin recommendations ([microsoft/vscode#327404](https://github.com/microsoft/vscode/issues/327404)); Copilot CLI reads them | `.github/copilot/settings.json`: `extraKnownMarketplaces`, `enabledPlugins` |
 | Gemini CLI and successors (`gemini`, candidate) | When configured | Agent Skills CLI | `.gemini/settings.json` with `context.fileName` set to `AGENTS.md` |
 | Cursor, Codex, Windsurf, opencode, Amp and others | Natively | Agent Skills CLI or the harness's own plugin system | None; `bal new` and `bal init` print the install command |
 
@@ -181,7 +172,7 @@ Where a harness supports project-level approval (Claude Code), the adapter pre-a
 }
 ```
 
-The rule is: commands that build, test, format or analyse the project, or look up APIs. `bal test` runs the project's own tests, which is code the agent already writes and edits, and `bal format` rewrites only the project's source formatting. Commands that run the program, publish, download or install are never pre-approved: `bal run`, `bal pack`, `bal push`, `bal pull` and `bal tool`. Harness limits are recorded rather than worked around: GitHub Copilot reads terminal auto-approval only from user settings, so the Copilot adapter pre-approves nothing.
+The rule is: commands that build, test, format or analyse the project, or look up APIs. `bal test` runs the project's own tests, which is code the agent already writes and edits, and `bal format` rewrites only the project's source formatting. `bal build` and `bal test` also resolve dependencies: when the agent adds an `import` of a package that is not in the local cache, they download it from Ballerina Central, and compiler plugins in that package run during the build. A pre-approved build can therefore fetch and run code from Central without asking; teams that need to control this can remove the build commands from the list or build with `--offline`. Commands that run the program, publish, or download or install on their own are never pre-approved: `bal run`, `bal pack`, `bal push`, `bal pull` and `bal tool`. Harness limits are recorded rather than worked around: GitHub Copilot reads terminal auto-approval only from user settings, so the Copilot adapter pre-approves nothing.
 
 ### Where files are written
 
@@ -189,7 +180,7 @@ The rule is: commands that build, test, format or analyse the project, or look u
 - **New workspace (`--workspace`):** the workspace root, not the sample package.
 - **Package added to an existing workspace:** the workspace root. If the workspace's `AGENTS.md` has a managed block, adding a package refreshes it, so the package list stays accurate; with `--no-agents` only the refresh happens.
 
-Existing files are never overwritten. An existing `AGENTS.md` without the managed block is left alone and reported; existing adapter files are reported when the user asked for them. There is no JSON merging in the first release.
+Existing files are never overwritten. An existing `AGENTS.md` without the managed block is left alone and reported; existing adapter files are reported when the user asked for them. Refreshing `AGENTS.md` replaces only the managed block; the definition of done and the project notes are never touched. There is no JSON merging in the first release.
 
 ### Generated `AGENTS.md`
 
@@ -201,21 +192,14 @@ For an application package (`bal new -t service orders`):
 <!-- BEGIN:ballerina-managed (regenerated by bal; edit outside this block) -->
 ## Layout
 
-Application package `myorg/orders`. Submodules are in `modules/` and tests in `tests/`.
+Application package `myorg/orders`. Run `bal` commands from the package root.
 
 ## Tools
 
-- Use the `ballerina` agent skill for how to write, test and troubleshoot Ballerina. If it is not available: `npx skills add ballerina-platform/skills`.
+- Before writing or changing `.bal` code, load the `ballerina` agent skill. If it is not available: `npx skills add ballerina-platform/skills`.
 - Read a Ballerina Central package's API with `bal discover` before using it, for example `bal discover package ballerinax/kafka`.
-- `bal discover` and `bal scan` are Bal tools: install them with `bal tool pull discover` and `bal tool pull scan`.
-
-## Lifecycle
-
-Run commands from the package root.
-
-- After each change: `bal build`, then `bal test`.
-- Before finishing: `bal format`, `bal build`, then `bal scan`.
-- Application packages: `bal run` to try the program manually (stop it when done); `bal build --cloud=docker` or `--cloud=k8s` to package it for deployment.
+- Install the tools once: `bal tool pull discover` and `bal tool pull scan`.
+<!-- END:ballerina-managed -->
 
 ## Definition of done
 
@@ -223,34 +207,12 @@ Run commands from the package root.
 - `bal format --dry-run` prints `no changes.`
 - `bal scan` reports no issues in changed files.
 
-## Guardrails
-
-- Add dependencies with an `import` and `bal build`. Do not edit `Dependencies.toml` or `target/`.
-- `Config.toml` is git-ignored and may hold secrets. Put test values in `tests/Config.toml`.
-<!-- END:ballerina-managed -->
-
 ## Project notes
 
-<!-- Team conventions, the definition of done if it differs, external systems, and how to start local dependencies. -->
+<!-- Team conventions, external systems, and how to start local dependencies. -->
 ```
 
-For a library package (`bal new -t lib util`), the layout says `Library package`, and these lines replace the application line:
-
-```markdown
-## Lifecycle
-...
-- Library packages: `bal pack` builds the package; `bal push --repository=local` publishes it to the local repository so another project can test it.
-
-## Definition of done
-...
-- Library packages: `bal pack` succeeds, and public functions and types have documentation comments.
-
-## Guardrails
-...
-- Do not run `bal push` to Ballerina Central or a custom repository unless asked. A release needs a new `version` in `Ballerina.toml`.
-```
-
-For a workspace, the layout lists each package and its kind, commands run from the workspace root, and a guardrail covers the root `Ballerina.toml`:
+For a library package, the layout reads `Library package myorg/util`. For a workspace, the layout lists each package and its kind:
 
 ```markdown
 ## Layout
@@ -260,16 +222,12 @@ Workspace. The root `Ballerina.toml` lists its packages:
 - `hello-service/` - `myorg/hello_service` (application)
 - `util/` - `myorg/util` (library)
 
-Each package keeps submodules in `modules/` and tests in `tests/`.
-...
-Run commands from the workspace root; it builds and tests every package. To target one package, pass its directory, for example `bal test hello-service`.
-...
-- The root `Ballerina.toml` holds only the `[workspace]` section. Add a package with `bal new <dir>` from the workspace root so it is registered there.
+Run `bal` commands from the workspace root; they cover every package. To target one package, pass its directory, for example `bal test hello-service`.
 ```
 
 `CLAUDE.md` contains one line, `@AGENTS.md`.
 
-The block between the markers belongs to `bal`. On regeneration, only that block is replaced; the title and everything outside it are kept, which is where a team records its own conventions or a stricter definition of done. The content excludes facts that go stale (distribution version, test file lists) and coding rules (the skill owns them).
+The block between the markers belongs to `bal` and holds only what `bal` derives from the project. On regeneration only that block is replaced. The definition of done and the project notes belong to the team: that is where it changes the default checks, adds its own conventions, or records how to start local dependencies.
 
 ### Built-in template fixes (prerequisite)
 
@@ -311,6 +269,8 @@ Adding a harness means adding its adapter resources and one entry in the support
 
 **Native configuration for every harness.** Maximum reach per harness, but a large and fast-changing surface. Rejected in favour of open standards plus adapters only where a harness has a documented project-level mechanism.
 
+**Generate the lifecycle and guardrails into `AGENTS.md`.** An earlier draft of this proposal put the build–test–format–scan commands, per-kind lifecycle and file guardrails in the managed block, so agents without the skill would still see them. Rejected: they are the same in every Ballerina project, so they are language knowledge; the skill must carry them anyway; and a mistake in a generated copy stays in every project until each one runs `bal init`, while a fix in the skill reaches everyone at once.
+
 **Rely on the skill alone.** Generic knowledge with no project facts or team policy, and only for developers who installed it. Kept as a dependency, not a replacement.
 
 **Do nothing.** Each team writes its own instructions with varying quality, and agents keep guessing APIs and skipping checks.
@@ -319,16 +279,24 @@ Adding a harness means adding its adapter resources and one entry in the support
 
 **Unit tests (`NewCommandTest`, `InitCommandTest`).**
 
-- `bal new` creates `AGENTS.md` and `CLAUDE.md` by default, with the application or library content for the template, and prints the skill command.
+- `bal new` creates `AGENTS.md` and `CLAUDE.md` by default, with the package kind in the layout, the definition of done outside the managed block, and prints the skill command.
 - `--no-agents` creates no agent files; `--agents` with `--no-agents`, and an unknown harness, fail before anything is created.
 - `--agents=claude-code,copilot` adds both adapters; `--agents copilot <path>` does not take the harness for the path.
 - An existing `AGENTS.md` without markers is kept.
 - In a workspace, the files are written at the root, each package is listed with its kind, and adding a package refreshes the managed block while team notes are kept.
 - `bal init` in a package adds the files, adds an adapter on a second run, and reports up to date on a third; from a subdirectory it writes at the package root; from a workspace package it writes at the workspace root; `--no-agents` or a package name inside a project is an error; outside a project it creates a package with the deprecation warning and the agent files.
 
-**Pack test.** With a distribution pack built from the change: run `bal tool pull scan` and `bal tool pull discover`, then for each template (`default`, `main`, `service`, `lib`) and for a workspace, create the project and run every command in the generated definition of done, and check that it passes. For each adapter, open the project in the harness and check that it reads `AGENTS.md` and offers or loads the skill.
+**Pack test.** With a distribution pack built from the change: run `bal tool pull scan` and `bal tool pull discover`, then for each template (`default`, `main`, `service`, `lib`) and for a workspace, create the project and run every command in the generated definition of done, and check that it passes. For each adapter, open the project in the harness and check that it reads `AGENTS.md` and offers or loads the skill; check GitHub Copilot in VS Code and in Copilot CLI separately.
 
-**Agent evaluation.** Arms: no agent files; generated files only; skill and `bal discover` only; both. Run in at least two harnesses (Claude Code and GitHub Copilot), with a fixed model and at least three repetitions per arm. Tasks are build tasks graded on runtime behaviour and on the definition of done (tests exist and pass, `bal format` reports no changes, `bal scan` reports no issues), plus tasks where project facts matter: adding a feature to an existing workspace, extending an existing service and its tests, releasing a library locally, and using a Central connector. The skill benchmark in `ballerina-platform/skills#14` (isolated sessions per arm, model and repetition, pooled pass rates with a Cochran-Mantel-Haenszel test) can host these arms with a project-setup dimension and lifecycle grading added.
+**Agent evaluation.** The evaluation decides the content of the generated files, not whether they are generated; the default is set by the reach argument in [Alternatives](#alternatives). Arms:
+
+1. no agent files;
+2. generated files only;
+3. skill and `bal discover` only;
+4. both, with the generated file as proposed;
+5. both, with variants of the file: two or three wordings of the skill instruction, and a version without the definition of done.
+
+The key comparison is arm 4 against arm 3, because most users who have the skill will also get `AGENTS.md`. If arm 4 does not beat arm 3, or a shorter variant matches it, the generated file is cut down to what earns its place. Run in Claude Code and GitHub Copilot (VS Code and Copilot CLI), with a fixed model and at least three repetitions per arm, and report each harness separately as well as combined: in the study cited above, developer-written context files helped every agent except Claude Code, so a combined number can hide a harness where they hurt. Tasks are build tasks graded on runtime behaviour and on the definition of done (tests exist and pass, `bal format` reports no changes, `bal scan` reports no issues), plus tasks where project facts matter: adding a feature to an existing workspace, extending an existing service and its tests, releasing a library locally, and using a Central connector. Besides pass or fail, record whether the skill loaded, whether `bal discover` ran, and tokens and time per task. The skill benchmark in `ballerina-platform/skills#14` (isolated sessions per arm, model and repetition, pooled pass rates with a Cochran-Mantel-Haenszel test) can host these arms with a project-setup dimension and lifecycle grading added.
 
 ## Risks and Assumptions
 
@@ -336,11 +304,11 @@ Adding a harness means adding its adapter resources and one entry in the support
 
 - Generating files by default changes the output of a core command. Mitigation: the files are small, existing files are never overwritten, and `--no-agents` turns it off.
 - Harness configuration formats (plugin marketplaces, settings keys) change quickly. Mitigation: adapters are opt-in, minimal, and added only for documented mechanisms.
-- The managed block changes with the distribution, so projects created with older versions drift. Mitigation: `bal init` refreshes it.
-- Pre-approved commands widen what an agent can run unprompted. Mitigation: only commands that build, test, format or analyse the project or look up APIs, only in adapters the user asks for, and never commands that run, publish, download or install.
+- The managed block changes with the distribution, so projects created with older versions drift. Mitigation: the block holds only project facts and pointers, all Ballerina knowledge is in the skill, and `bal init` refreshes the block.
+- Pre-approved commands widen what an agent can run unprompted, and a pre-approved `bal build` or `bal test` downloads new dependencies from Ballerina Central and runs their compiler plugins. Mitigation: only commands that build, test, format or analyse the project or look up APIs, only in adapters the user asks for, never commands that run, publish, or download or install on their own; teams can drop the build commands from the list or build with `--offline`.
 - Accepting a recommended plugin installs it for the user, not only for the project.
-- The package-kind rule is a heuristic. A library with a `main` function for examples is classified as an application. Mitigation: the team can correct the guidance outside the managed block.
-- `AGENTS.md` and the skill could contradict each other. Mitigation: the split above; `AGENTS.md` holds project facts and policy only.
+- The package-kind rule is a heuristic. A library with a `main` function for examples is classified as an application. Mitigation: the team can correct it in the project notes.
+- `AGENTS.md` and the skill could contradict each other. Mitigation: the split above; `AGENTS.md` holds project facts, the skill pointer and team policy only, and the seeded definition of done uses the skill's default checks.
 - Giving `bal init` a new meaning could surprise users of its deprecated behaviour. Mitigation: outside a project it behaves as before.
 - `bal format --dry-run` exits 0 even when files would change, so the definition of done and CI must check its output, not the exit code.
 
@@ -382,4 +350,6 @@ Adding a harness means adding its adapter resources and one entry in the support
 - Svelte AI tools: https://svelte.dev/docs/ai/overview
 - Remotion Agent Skills: https://www.remotion.dev/docs/ai/skills
 - Vercel `skills` CLI: https://vercel.com/blog/introducing-skills
+- Vercel, AGENTS.md outperforms skills in our agent evals: https://vercel.com/blog/agents-md-outperforms-skills-in-our-agent-evals
+- Claude Code best practices: https://code.claude.com/docs/en/best-practices
 - Gemini CLI configuration: https://geminicli.com/docs/reference/configuration/
